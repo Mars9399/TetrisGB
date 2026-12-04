@@ -1,0 +1,24 @@
+build/
+build-release/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+
+# Xcode 用户级状态（跑过 Xcode 后会生成，含本机 UI 布局）
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+
+# 命令行编译中间产物
+*.o
+*.swiftmodule
+*.swiftdoc
+*.swiftsourceinfo
+
+# 引擎自检可执行文件
+/Tests/EngineTests/engine-tests
+
+# 本地凭据
+.env
+.env.*
