@@ -41,7 +41,7 @@ struct GameView: View {
 
                 // MARK: 底部线稿装饰
                 BrickGameDecal(strokeColor: consoleColor.decal)
-                    .frame(height: 110)
+                    .frame(height: metrics.decalH)
                     .padding(.horizontal, hPad)
                     .padding(.top, 4)
                     .padding(.bottom, 10)
@@ -58,10 +58,10 @@ struct GameView: View {
     // MARK: - 屏幕区（棋盘 + 右侧信息栏）
 
     private func screenSection(metrics: Metrics) -> some View {
-        HStack(alignment: .top, spacing: gap) {
+        HStack(alignment: .center, spacing: gap) {
             boardSection(width: metrics.boardW, height: metrics.boardH)
             sideRail
-                .frame(width: railWidth, height: metrics.boardH)
+                .frame(width: railWidth, height: max(344, metrics.boardH))
         }
         .padding(10)
         .background(
@@ -86,15 +86,17 @@ struct GameView: View {
         init(size: CGSize, hPad: CGFloat, topPad: CGFloat, gap: CGFloat, railWidth: CGFloat, columns: Int, rows: Int) {
             let ratio = CGFloat(columns) / CGFloat(max(rows, 1))
             let ctrlWidth = size.width - hPad * 2
-            // 底部线稿实际占 110 + 4 + 10 = 124pt，这里按 130pt 预留 6pt 余量，
-            // 让小屏上棋盘宁可略小，也不会把装饰挤出屏幕
-            let decalH: CGFloat = 130
+            // 宽而矮的场地仍要为信息栏留足高度，小屏先缩减底部装饰。
             let padFootprint = min(ctrlWidth * 0.52, size.height * 0.28)
             let controlsH = padFootprint + 22
             let maxW = size.width - hPad * 2 - gap * 2 - railWidth - 20
-            let maxH = size.height - topPad - controlsH - decalH - 34
-            boardW = max(0, min(maxW, maxH * ratio))
-            boardH = boardW / ratio
+            let available = size.height - topPad - controlsH - 50
+            let decalH = min(110, max(0, available - 344))
+            let maxH = available - decalH
+            // BoardView 四周各有 9pt 内边距，内部网格保持正方形。
+            let innerWidth = max(0, min(maxW - 18, (maxH - 18) * ratio))
+            boardW = innerWidth + 18
+            boardH = innerWidth / ratio + 18
             self.controlsH = controlsH
             self.decalH = decalH
         }
@@ -127,7 +129,7 @@ struct GameView: View {
 
     private var topRow: some View {
         HStack(spacing: 4) {
-            Text(render.mode.rawValue)
+            Text(model.modeTitle)
                 .font(.system(size: 8, weight: .bold, design: .rounded))
                 .tracking(0.4)
                 .foregroundStyle(consoleColor.inkSecondary)
@@ -186,7 +188,7 @@ struct GameView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 railLabel("BEST")
-                Text(String(format: "%06d", max(render.score, render.mode == .a ? model.bestA : model.bestB)))
+                Text(String(format: "%06d", max(render.score, model.currentBest)))
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(consoleColor.inkSecondary)
                     .lineLimit(1)

@@ -179,9 +179,23 @@ final class GameViewModel: NSObject, ObservableObject {
 
     // MARK: - 流程控制
 
-    func startGame(mode: GameMode, level: Int, height: Int, field: FieldSize? = nil) {
+    @Published private(set) var completed = min(Challenge.stages.count, max(0, UserDefaults.standard.integer(forKey: "gb.challenge.completed")))
+    var challenge: Challenge? { engine?.challenge }
+    var modeTitle: String { challenge.map { "第\($0.id)关" } ?? render.mode.rawValue }
+    var currentBest: Int {
+        if let challenge { return UserDefaults.standard.integer(forKey: challenge.recordKey) }
+        return render.mode == .a ? bestA : bestB
+    }
+
+    func play(_ stage: Challenge) {
+        guard stage.id <= completed + 1 else { return }
+        startGame(mode: .b, level: stage.speed, height: stage.gaps.count, challenge: stage)
+    }
+
+    func startGame(mode: GameMode, level: Int, height: Int, field: FieldSize? = nil, challenge: Challenge? = nil) {
+        stopClock()
         let size = field ?? fieldSize
-        let engine = TetrisEngine(mode: mode, startLevel: level, garbageHeight: height, field: size)
+        let engine = TetrisEngine(mode: mode, startLevel: level, garbageHeight: height, field: size, challenge: challenge)
         engine.onEvent = { [weak self] event in
             self?.handle(event)
         }
@@ -206,7 +220,7 @@ final class GameViewModel: NSObject, ObservableObject {
             mode: engine.mode,
             level: engine.startLevel,
             height: engine.garbageHeight,
-            field: engine.fieldSize
+            field: engine.fieldSize, challenge: engine.challenge
         )
     }
 
@@ -345,13 +359,27 @@ final class GameViewModel: NSObject, ObservableObject {
 
     // MARK: - 输入
 
-    func pressLeft() { engine?.pressHorizontal(-1) }
+    func pressLeft() { applyInput { $0.pressHorizontal(-1) } }
     func releaseLeft() { engine?.releaseHorizontal(-1) }
-    func pressRight() { engine?.pressHorizontal(1) }
+    func pressRight() { applyInput { $0.pressHorizontal(1) } }
     func releaseRight() { engine?.releaseHorizontal(1) }
-    func setSoftDrop(_ active: Bool) { engine?.setSoftDrop(active) }
-    func rotateCW() { engine?.rotateCW() }
-    func rotateCCW() { engine?.rotateCCW() }
+    func setSoftDrop(_ active: Bool) {
+        if active { applyInput { $0.setSoftDrop(true, immediate: true) } }
+        else { engine?.setSoftDrop(false) }
+    }
+
+    private func applyInput(_ action: (TetrisEngine) -> Void) {
+        guard let engine, !isPaused else { return }
+        action(engine)
+        publishChanges()
+    }
+
+    private func publishChanges() {
+        let next = snapshot()
+        if render != next { render = next }
+    }
+    func rotateCW() { applyInput { $0.rotateCW() } }
+    func rotateCCW() { applyInput { $0.rotateCCW() } }
 
     // MARK: - 时钟
 
@@ -397,8 +425,7 @@ final class GameViewModel: NSObject, ObservableObject {
         if steps > 0 {
             // 只在内容真的变了才发布：Lv0 每 53 帧才落一格，
             // 差分后省掉绝大多数无谓的 SwiftUI 视图树刷新和 Canvas 全量重绘。
-            let next = snapshot()
-            if render != next { render = next }
+            publishChanges()
             checkTerminalState()
         }
     }
@@ -419,6 +446,17 @@ final class GameViewModel: NSObject, ObservableObject {
     }
 
     private func saveBest(_ engine: TetrisEngine) {
+        if let stage = engine.challenge {
+            let defaults = UserDefaults.standard
+            if engine.score > defaults.integer(forKey: stage.recordKey) {
+                defaults.set(engine.score, forKey: stage.recordKey)
+            }
+            if engine.phase == .won && stage.id > completed {
+                completed = stage.id
+                defaults.set(completed, forKey: "gb.challenge.completed")
+            }
+            return
+        }
         switch engine.mode {
         case .a:
             if engine.score > bestA {
@@ -468,7 +506,7 @@ final class GameViewModel: NSObject, ObservableObject {
 
     private func showToast(count: Int) {
         guard let engine else { return }
-        let points = GBRules.score(forLines: count, level: engine.level)
+        let points = engine.lastClearPoints
         toast = ClearToast(count: count, points: points)
         toastTask?.cancel()
         toastTask = Task { [weak self] in
@@ -497,7 +535,7 @@ final class GameViewModel: NSObject, ObservableObject {
         state.clearingRows = engine.clearingRows
         state.flashOn = engine.flashOn
         state.mode = engine.mode
-        state.target = engine.mode.targetLines
+        state.target = engine.targetLines
         return state
     }
 }

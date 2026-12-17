@@ -8,8 +8,8 @@ struct FieldSize: Equatable, Codable {
     static let standard = FieldSize(columns: 10, rows: 18)
 
     /// 主菜单里可选的档位
-    static let columnChoices = [8, 10, 12]
-    static let rowChoices = [16, 18, 20]
+    static let columnChoices = Array(minColumns...maxColumns)
+    static let rowChoices = Array(minRows...maxRows)
 
     /// 引擎允许的范围（防止极端值把盘面搞崩）
     static let minColumns = 6
@@ -73,4 +73,26 @@ enum GBRules {
         let base = lineClearScore[min(max(count, 0), 4)]
         return base * (level + 1)
     }
+}
+
+struct Challenge: Identifiable {
+    let id: Int
+    let name: String
+    let speed: Int
+    let goal: Int
+    /// 从底部向上的缺口列，使用标准场地。
+    let gaps: [Int]
+
+    static let stages = [
+        Challenge(id: 1, name: "初次起飞", speed: 0, goal: 4, gaps: []),
+        Challenge(id: 2, name: "双层井", speed: 1, goal: 6, gaps: [4,4]),
+        Challenge(id: 3, name: "上行阶梯", speed: 2, goal: 8, gaps: [3,4,5]),
+        Challenge(id: 4, name: "四层深井", speed: 4, goal: 10, gaps: [9,9,9,9]),
+        Challenge(id: 5, name: "左右换轨", speed: 5, goal: 12, gaps: [2,2,7,7]),
+        Challenge(id: 6, name: "折返坡", speed: 6, goal: 14, gaps: [4,5,6,5,4]),
+        Challenge(id: 7, name: "双岸穿梭", speed: 8, goal: 16, gaps: [0,0,9,9,9]),
+        Challenge(id: 8, name: "星际冲刺", speed: 9, goal: 20, gaps: [2,3,4,5,6])
+    ]
+    var next: Challenge? { Self.stages.first { $0.id == id + 1 } }
+    var recordKey: String { "gb.challenge.best.\(id)" }
 }

@@ -92,6 +92,21 @@ print("[5] 软降")
 do {
     let engine = TetrisEngine(mode: .a, startLevel: 0)
     engine.start()
+    let y = engine.origin.y
+    engine.setSoftDrop(true, immediate: true)
+    engine.setSoftDrop(false)
+    check(engine.origin.y == y + 1, "同一帧内轻点下键立即移动一格")
+    engine.setSoftDrop(true, immediate: true)
+    engine.setSoftDrop(true, immediate: true)
+    engine.update()
+    check(engine.origin.y == y + 2, "连续按下只在首次触发，第一帧不重复下落")
+    engine.update()
+    check(engine.origin.y == y + 3, "按住仍每两帧下落一格")
+}
+
+do {
+    let engine = TetrisEngine(mode: .a, startLevel: 0)
+    engine.start()
     let startY = engine.origin.y
     engine.setSoftDrop(true)
     var frames = 0
@@ -372,6 +387,30 @@ do {
         if count == 7 { filled += 1 }
     }
     check(filled == 3, "8 列场地垃圾行每行 7 格（实际 \(filled) 行）")
+}
+
+for stage in Challenge.stages {
+    let game = TetrisEngine(mode: .b, startLevel: 0, challenge: stage)
+    game.start()
+    check(game.level == stage.speed && game.targetLines == stage.goal &&
+          stage.gaps.enumerated().allSatisfy { index, gap in
+              let start = (17 - index) * 10
+              return game.board[start + gap] == 0 && game.board[start..<start+10].filter { $0 == 0 }.count == 1
+          }, "第 \(stage.id) 关速度、目标和底层缺口")
+    game.debugSetLines(stage.goal - 1)
+    game.debugLoad(rowsFromBottom: [[1,1,1,0,0,1,1,1,1,1]], piece: .o, rotation: 0, x: 3, y: 16)
+    for _ in 0..<100 { game.update() }
+    check(game.phase == .won && game.lastClearPoints == game.score, "第 \(stage.id) 关结算和加分提示")
+}
+for width in FieldSize.columnChoices {
+    for height in FieldSize.rowChoices {
+        let game = TetrisEngine(mode: .b, startLevel: 0, garbageHeight: 5, field: FieldSize(columns: width, rows: height))
+        game.start()
+        let valid = game.board.count == width * height && game.currentCells.allSatisfy { (0..<width).contains($0.x) }
+        game.debugLoad(rowsFromBottom: [Array(repeating: 1, count: width - 2) + [0,0]], piece: .o, rotation: 0, x: width - 2, y: height - 2)
+        for _ in 0..<90 { game.update() }
+        check(valid && game.lines == 1, "\(width)×\(height) 出生与边界消行")
+    }
 }
 
 print(failures == 0 ? "\n全部通过" : "\n失败 \(failures) 项")

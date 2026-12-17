@@ -41,6 +41,9 @@ enum GameEvent {
 final class TetrisEngine {
     // MARK: - 对外状态
 
+    let challenge: Challenge?
+    var targetLines: Int { challenge?.goal ?? mode.targetLines }
+    private(set) var lastClearPoints = 0
     let mode: GameMode
     let startLevel: Int
     let garbageHeight: Int
@@ -79,11 +82,13 @@ final class TetrisEngine {
 
     // MARK: - 初始化
 
-    init(mode: GameMode, startLevel: Int, garbageHeight: Int = 0, field: FieldSize = .standard) {
+    init(mode: GameMode, startLevel: Int, garbageHeight: Int = 0, field: FieldSize = .standard, challenge: Challenge? = nil) {
+        self.challenge = challenge
+        let field = challenge == nil ? field : FieldSize.standard
         let size = FieldSize(columns: field.columns, rows: field.rows)
-        self.mode = mode
-        self.startLevel = max(0, min(startLevel, 9))
-        self.garbageHeight = max(0, min(garbageHeight, 5))
+        self.mode = challenge == nil ? mode : .b
+        self.startLevel = max(0, min(challenge?.speed ?? startLevel, 9))
+        self.garbageHeight = max(0, min(challenge?.gaps.count ?? garbageHeight, 5))
         self.columns = size.columns
         self.rows = size.rows
         self.level = self.startLevel
@@ -117,7 +122,7 @@ final class TetrisEngine {
     private func fillGarbage() {
         guard garbageHeight > 0 else { return }
         for row in (rows - garbageHeight)..<rows {
-            let hole = Int(nextRandom() % UInt16(columns))
+            let hole = challenge?.gaps[rows - 1 - row] ?? Int(nextRandom() % UInt16(columns))
             for col in 0..<columns where col != hole {
                 board[row * columns + col] = Int8(PieceKind.z.rawValue + 1)
             }
@@ -186,10 +191,16 @@ final class TetrisEngine {
         }
     }
 
-    func setSoftDrop(_ active: Bool) {
+    func setSoftDrop(_ active: Bool, immediate: Bool = false) {
         guard softDropActive != active else { return }
         softDropActive = active
-        if active { dropCounter = 0 }
+        guard active else { return }
+        dropCounter = 0
+        // 轻点即下移一格，触底时仍由正常时钟锁定。
+        if immediate && phase == .playing {
+            let below = GridPoint(x: origin.x, y: origin.y + 1)
+            if fits(current, rotation: rotation, at: below) { origin = below }
+        }
     }
 
     /// 掌机 A 键：顺时针
@@ -246,7 +257,8 @@ final class TetrisEngine {
         }
 
         lastClearCount = full.count
-        score += GBRules.score(forLines: full.count, level: level)
+        lastClearPoints = GBRules.score(forLines: full.count, level: level)
+        score += lastClearPoints
         lines += full.count
 
         let newLevel = min(GBRules.maxLevel, startLevel + lines / GBRules.linesPerLevel)
@@ -260,7 +272,7 @@ final class TetrisEngine {
         clearTimer = GBRules.lineClearFrames
         flashOn = true
         phase = .clearing
-        pendingWin = lines >= mode.targetLines
+        pendingWin = lines >= targetLines
     }
 
     private func finishClear() {

@@ -4,6 +4,7 @@ struct MenuView: View {
     @ObservedObject var model: GameViewModel
 
     @State private var mode: GameMode = .a
+    @State private var showingStages = false
     @State private var level = 0
     @State private var height = 0
 
@@ -30,6 +31,7 @@ struct MenuView: View {
 
             // MARK: 模式与设置
             VStack(spacing: 12) {
+                challengeMenu
                 modeCards
                 VStack(spacing: 10) {
                     PillPicker(
@@ -143,30 +145,66 @@ struct MenuView: View {
     // MARK: - 场地尺寸
 
     private var fieldRow: some View {
-        HStack(spacing: 10) {
-            PillPicker(
-                title: "方块大小（列）",
-                values: FieldSize.columnChoices,
-                selection: Binding(
-                    get: { model.fieldColumns },
-                    set: { model.fieldColumns = $0 }
-                ),
-                pillHeight: 34,
-                showValue: false,
-                accentColor: consoleColor.ink
-            )
-            PillPicker(
-                title: "行数",
-                values: FieldSize.rowChoices,
-                selection: Binding(
-                    get: { model.fieldRows },
-                    set: { model.fieldRows = $0 }
-                ),
-                pillHeight: 34,
-                showValue: false,
-                accentColor: consoleColor.ink
-            )
+        HStack {
+            Picker("列数", selection: $model.fieldColumns) {
+                ForEach(FieldSize.columnChoices, id: \.self) { Text("\($0) 列").tag($0) }
+            }
+            Spacer()
+            Picker("行数", selection: $model.fieldRows) {
+                ForEach(FieldSize.rowChoices, id: \.self) { Text("\($0) 行").tag($0) }
+            }
+            Spacer()
+            Button("标准") {
+                model.fieldColumns = FieldSize.standard.columns
+                model.fieldRows = FieldSize.standard.rows
+            }
+            .disabled(model.fieldSize.isStandard)
         }
+        .pickerStyle(.menu)
+        .font(.subheadline.bold())
+        .tint(consoleColor.ink)
+    }
+
+    private var challengeMenu: some View {
+        DisclosureGroup(isExpanded: $showingStages) {
+            VStack(spacing: 6) {
+                ForEach(Challenge.stages) { stage in
+                    let locked = stage.id > model.completed + 1
+                    let best = UserDefaults.standard.integer(forKey: stage.recordKey)
+                    Button {
+                        model.play(stage)
+                    } label: {
+                        HStack {
+                            Image(systemName: locked ? "lock.fill" : stage.id <= model.completed ? "checkmark.circle.fill" : "play.fill")
+                                .frame(width: 20)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("\(stage.id)  \(stage.name)").font(.subheadline.bold())
+                                Text("LV \(stage.speed) · 消除 \(stage.goal) 行 · 底层 \(stage.gaps.count) 行")
+                                    .font(.caption)
+                            }
+                            Spacer()
+                            if best > 0 { Text("最佳 \(best)").font(.caption.monospacedDigit()) }
+                        }
+                        .padding(10)
+                        .background(.white.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(locked)
+                    .opacity(locked ? 0.55 : 1)
+                }
+            }
+        } label: {
+            HStack {
+                Label("闯关", systemImage: "flag.checkered").font(.headline)
+                Text("10 × 18").font(.caption.monospacedDigit())
+                Spacer()
+                Text("\(model.completed) / \(Challenge.stages.count)").font(.subheadline.bold())
+            }
+        }
+        .foregroundStyle(consoleColor.ink)
+        .tint(consoleColor.ink)
+        .padding(14)
+        .background(consoleColor.cardBackground, in: RoundedRectangle(cornerRadius: 18))
     }
 
     // MARK: - 壳体颜色

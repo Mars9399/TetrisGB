@@ -105,7 +105,7 @@ struct PausePanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(consoleColor.ink)
-                Text(model.render.mode.rawValue)
+                Text(model.challenge?.name ?? model.modeTitle)
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .tracking(2)
                     .foregroundStyle(consoleColor.inkTertiary)
@@ -131,6 +131,10 @@ struct PausePanel: View {
                     isOn: model.sfxEnabled,
                     accentColor: consoleColor.ink
                 ) { model.sfxEnabled.toggle() }
+                ToggleChip(icon: "iphone.radiowaves.left.and.right", title: "振动",
+                           isOn: model.hapticsEnabled, accentColor: consoleColor.ink) {
+                    model.hapticsEnabled.toggle()
+                }
             }
 
             VStack(spacing: 9) {
@@ -168,7 +172,7 @@ struct GameOverPanel: View {
             VStack(spacing: 8) {
                 StatLine(title: "LINES", value: "\(render.lines)", consoleColor: consoleColor)
                 StatLine(title: "LEVEL", value: "\(render.level)", consoleColor: consoleColor)
-                StatLine(title: "BEST", value: String(format: "%06d", render.mode == .a ? model.bestA : model.bestB), consoleColor: consoleColor)
+                StatLine(title: "BEST", value: String(format: "%06d", model.currentBest), consoleColor: consoleColor)
             }
             VStack(spacing: 9) {
                 ActionButton(title: "再来一局", consoleColor: consoleColor) { model.restart() }
@@ -206,7 +210,7 @@ struct WinPanel: View {
             }
 
             VStack(spacing: 4) {
-                Text(render.mode == .a ? "ROCKET LAUNCH" : "B-TYPE CLEAR")
+                Text(model.challenge.map { $0.next == nil ? "全部关卡完成" : $0.name + " · 通关" } ?? (render.mode == .a ? "ROCKET LAUNCH" : "B-TYPE CLEAR"))
                     .font(.system(size: 19, weight: .black, design: .rounded))
                     .tracking(1.6)
                     .lineLimit(1)
@@ -225,11 +229,15 @@ struct WinPanel: View {
             VStack(spacing: 8) {
                 StatLine(title: "LINES", value: "\(render.lines)", consoleColor: consoleColor)
                 StatLine(title: "LEVEL", value: "\(render.level)", consoleColor: consoleColor)
-                StatLine(title: "BEST", value: String(format: "%06d", render.mode == .a ? model.bestA : model.bestB), consoleColor: consoleColor)
+                StatLine(title: "BEST", value: String(format: "%06d", model.currentBest), consoleColor: consoleColor)
             }
 
             VStack(spacing: 9) {
-                ActionButton(title: "再来一局", consoleColor: consoleColor) { model.restart() }
+                if render.phase == .won, let next = model.challenge?.next {
+                    ActionButton(title: "下一关 · " + next.name, consoleColor: consoleColor) { model.play(next) }
+                } else {
+                    ActionButton(title: "再来一局", consoleColor: consoleColor) { model.restart() }
+                }
                 ActionButton(title: "返回主菜单", style: .plain, consoleColor: consoleColor) { model.exitToMenu() }
             }
         }

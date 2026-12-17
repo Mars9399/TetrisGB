@@ -33,6 +33,7 @@ extension UIColor {
 /// 并且天然支持多指（按住方向的同时点旋转键）。
 struct ControlPad: UIViewRepresentable {
     var consoleColor: ConsoleColor
+    var hapticsEnabled: Bool
     var onLeft: (Bool) -> Void
     var onRight: (Bool) -> Void
     var onDown: (Bool) -> Void
@@ -41,6 +42,7 @@ struct ControlPad: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ControlPadView {
         let view = ControlPadView()
+        view.hapticsEnabled = hapticsEnabled
         view.consoleColor = consoleColor
         view.onLeft = onLeft
         view.onRight = onRight
@@ -51,14 +53,16 @@ struct ControlPad: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: ControlPadView, context: Context) {
-        uiView.consoleColor = consoleColor
+        if uiView.consoleColor != consoleColor {
+            uiView.consoleColor = consoleColor
+            uiView.updateButtonColors()
+        }
+        uiView.hapticsEnabled = hapticsEnabled
         uiView.onLeft = onLeft
         uiView.onRight = onRight
         uiView.onDown = onDown
         uiView.onRotateCW = onRotateCW
         uiView.onRotateCCW = onRotateCCW
-        uiView.setNeedsDisplay()
-        uiView.updateButtonColors()
     }
 }
 
@@ -67,6 +71,7 @@ final class ControlPadView: UIView {
         case up, left, right, down, a, b
     }
 
+    var hapticsEnabled = true
     var consoleColor: ConsoleColor = .yellow
     var onLeft: ((Bool) -> Void)?
     var onRight: ((Bool) -> Void)?
@@ -100,7 +105,7 @@ final class ControlPadView: UIView {
     private(set) var bCenter: CGPoint = .zero
 
     /// 圆钮以外的空白（中心孔、四角）也算有效区域：按最近的圆钮判定，避免出现"死区"
-    private var padHitRadius: CGFloat { padRect.width * 0.52 }
+    private var padHitRadius: CGFloat { padRect.width / 2 + 8 }
 
     private var touchTargets: [UITouch: Target] = [:]
     private var pressCounts: [Target: Int] = [:]
@@ -181,21 +186,20 @@ final class ControlPadView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // 按钮尺寸按屏宽算（最大占 52%），4 个圆钮排成菱形；
-        // 钮与钮之间留出约 11pt 的缝，既不挤在一起，也还是一眼能看出是一组方向键。
-        let baseFootprint = min(bounds.height, bounds.width * 0.52) * Self.scale
-        guard baseFootprint > 0 else { return }
-        let diameter = baseFootprint / 2.48
-        let offset = diameter * 0.85
+        // 保持圆心间距，向四周扩展按钮，避免挤到 A/B。
+        let base = min(bounds.height, bounds.width * 0.52) * Self.scale / 2.48
+        guard base > 0 else { return }
+        let diameter = base * 1.10
+        let offset = base * 0.85
         let footprint = offset * 2 + diameter
 
         // 方向键贴近左边一点（左手拇指更容易够到），A/B 收得稍多，两组都不贴屏幕边
-        let padInset = bounds.width * 0.03 + padShiftX
+        let padInset = bounds.width * 0.03 + padShiftX - (diameter - base) / 2
         let inset = bounds.width * 0.07
 
         buttonDiameter = diameter
         buttonOffset = offset
-        let centerY = bounds.midY - verticalLift
+        let centerY = max(bounds.midY - verticalLift, footprint / 2 + 8)
         padRect = CGRect(x: padInset, y: centerY - footprint / 2, width: footprint, height: footprint)
         padCenter = CGPoint(x: padInset + footprint / 2, y: centerY)
         dPadButtons = [
@@ -396,7 +400,7 @@ final class ControlPadView: UIView {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        releaseAll()
+        touchesEnded(touches, with: event)
     }
 
     override func didMoveToWindow() {
@@ -417,7 +421,7 @@ final class ControlPadView: UIView {
     }
 
     private func emitDown(_ target: Target) {
-        Haptics.tap()
+        defer { if hapticsEnabled { Haptics.tap() } }
         switch target {
         case .left:
             activeDPad = .left
@@ -580,6 +584,7 @@ struct ControlsView: View {
     var body: some View {
         ControlPad(
             consoleColor: model.consoleColor,
+            hapticsEnabled: model.hapticsEnabled,
             onLeft: { pressed in
                 if pressed { model.pressLeft() } else { model.releaseLeft() }
             },
